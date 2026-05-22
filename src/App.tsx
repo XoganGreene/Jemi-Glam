@@ -5,7 +5,7 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ShoppingBag, X, Plus, Minus, ArrowRight, Star, Heart, Menu, Search, User, Instagram, Music2, Facebook, MapPin, Phone, Mail, Share2 } from 'lucide-react';
+import { ShoppingBag, X, Plus, Minus, ArrowRight, Star, Heart, Menu, Search, User, Instagram, Music2, Facebook, MapPin, Phone, Mail, Share2, ChevronDown } from 'lucide-react';
 import { PRODUCTS } from './constants';
 import { Product, CartItem, Category } from './types';
 
@@ -42,7 +42,35 @@ export default function App() {
   const [locationQuery, setLocationQuery] = useState('');
   const [locationSuggestions, setLocationSuggestions] = useState<any[]>([]);
   const [selectedLocation, setSelectedLocation] = useState('');
+  const [apiCountries, setApiCountries] = useState<{code: string, name: string, flagImg: string, cca2: string}[]>([]);
+  const [countryCode, setCountryCode] = useState('+256');
+  const [showCountryDropdown, setShowCountryDropdown] = useState(false);
   const [contactNumber, setContactNumber] = useState('');
+
+  useEffect(() => {
+    fetch('https://restcountries.com/v3.1/all?fields=name,flags,idd,cca2')
+      .then(res => res.json())
+      .then((data: any[]) => {
+        const formatted = data.map(c => {
+          const root = c.idd?.root || '';
+          const suffix = (c.idd?.suffixes?.length === 1) ? c.idd.suffixes[0] : '';
+          return {
+            code: root + suffix,
+            name: c.name?.common || 'Unknown',
+            flagImg: c.flags?.svg || c.flags?.png || '',
+            cca2: c.cca2 || ''
+          };
+        }).filter(c => c.code)
+          .sort((a, b) => a.name.localeCompare(b.name));
+        
+        // Find Uganda to place it at the top or just use as default
+        const uganda = formatted.find(c => c.cca2 === 'UG');
+        const others = formatted.filter(c => c.cca2 !== 'UG');
+        
+        setApiCountries(uganda ? [uganda, ...others] : formatted);
+      })
+      .catch(err => console.error(err));
+  }, []);
 
   useEffect(() => {
     if (locationQuery.length > 2 && locationQuery !== selectedLocation) {
@@ -142,7 +170,7 @@ export default function App() {
   const confirmOrder = () => {
     let text = `*New Order - Jemi Glam*\n\n`;
     text += `*Location:* ${selectedLocation || locationQuery}\n`;
-    text += `*Contact:* ${contactNumber}\n\n`;
+    text += `*Contact:* ${countryCode} ${contactNumber}\n\n`;
     text += `*Items:*\n`;
     cart.forEach(item => {
       text += `- ${item.quantity}x ${item.name} (${formatPrice(item.price * item.quantity)})\n`;
@@ -572,13 +600,77 @@ export default function App() {
                       </div>
                       <div>
                         <label className="block text-xs uppercase tracking-widest text-brand-black/50 mb-2">Contact Number</label>
-                        <input
-                          type="tel"
-                          value={contactNumber}
-                          onChange={(e) => setContactNumber(e.target.value)}
-                          placeholder="e.g. +256 700 000000"
-                          className="w-full bg-white border border-brand-rose rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-brand-gold transition-colors"
-                        />
+                        <div className="flex bg-white border border-brand-rose rounded-lg focus-within:border-brand-gold transition-colors relative">
+                          <div className="relative flex items-center">
+                            <div
+                              onClick={() => setShowCountryDropdown(!showCountryDropdown)}
+                              className="flex items-center gap-2 bg-transparent pl-4 pr-3 py-3 text-sm text-brand-black/70 cursor-pointer border-r border-brand-rose/50 min-w-[90px]"
+                            >
+                              {(() => {
+                                const selected = apiCountries.find(c => c.code === countryCode);
+                                if (selected && selected.flagImg) {
+                                  return (
+                                    <>
+                                      <img src={selected.flagImg} alt={selected.name} className="w-5 h-3.5 object-cover rounded-[2px]" />
+                                      <span>{selected.code}</span>
+                                    </>
+                                  );
+                                }
+                                return <span>{countryCode}</span>;
+                              })()}
+                              <ChevronDown className="w-4 h-4 text-brand-black/50 ml-1" />
+                            </div>
+                            
+                            <AnimatePresence>
+                              {showCountryDropdown && (
+                                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+                                  <div 
+                                    className="absolute inset-0 bg-black/20 backdrop-blur-sm"
+                                    onClick={() => setShowCountryDropdown(false)}
+                                  />
+                                  <motion.div 
+                                    initial={{ opacity: 0, scale: 0.95, y: 10 }}
+                                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                                    exit={{ opacity: 0, scale: 0.95, y: 10 }}
+                                    className="relative w-full max-w-sm h-auto max-h-[60vh] flex flex-col bg-white border border-brand-rose rounded-xl shadow-2xl z-10 overflow-hidden"
+                                  >
+                                    <div className="bg-white px-4 py-4 border-b border-brand-rose/50 flex justify-between items-center shrink-0">
+                                      <span className="font-serif font-medium text-brand-black">Select Country</span>
+                                      <X className="w-5 h-5 cursor-pointer text-brand-black/50 hover:text-brand-black transition-colors" onClick={() => setShowCountryDropdown(false)} />
+                                    </div>
+                                    <div className="overflow-y-auto px-2 py-2">
+                                      {apiCountries.map((country, idx) => (
+                                        <div
+                                          key={`${country.cca2}-${idx}`}
+                                          onClick={() => {
+                                            setCountryCode(country.code);
+                                            setShowCountryDropdown(false);
+                                          }}
+                                          className="flex items-center gap-3 px-3 py-3 hover:bg-brand-rose/30 rounded-lg cursor-pointer text-sm transition-colors"
+                                        >
+                                          <img src={country.flagImg} alt={country.name} className="w-7 h-5 object-cover rounded-[2px] shadow-sm flex-shrink-0" />
+                                          <span className="font-medium text-brand-black w-14">{country.code}</span>
+                                          <span className="text-brand-black/70 truncate flex-1">{country.name}</span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </motion.div>
+                                </div>
+                              )}
+                            </AnimatePresence>
+                          </div>
+                          <input
+                            type="tel"
+                            value={contactNumber}
+                            onChange={(e) => {
+                              let val = e.target.value.replace(/\D/g, '');
+                              val = val.replace(/^0+/, '');
+                              setContactNumber(val);
+                            }}
+                            placeholder="e.g. 700 000000"
+                            className="bg-transparent flex-1 px-4 py-3 text-sm focus:outline-none"
+                          />
+                        </div>
                       </div>
                     </div>
                     <button 
